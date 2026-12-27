@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RangeFinder</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f4f2;--card:#fff;--ink:#1c211e;--dim:#5d665f;--line:#d5dad5;--go:#17633f;--bad:#a92c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#141715;--card:#1f2421;--ink:#eef2ee;--dim:#a3ada5;--line:#39413b;--go:#2b8056;--bad:#ff8d7c}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px 48px}
+h1{font-size:22px;margin:0}h2{font-size:18px;margin:0 0 8px}p{margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:14px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px 12px;min-height:44px}
+button.main{background:var(--go);border-color:var(--go);color:#fff;font-weight:600}
+button:disabled{opacity:.5}input,textarea{width:100%;min-width:0}
+textarea{height:240px;font:12px/1.4 ui-monospace,monospace}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>input{flex:1 1 140px;width:auto}
+.top{justify-content:space-between}.dim{color:var(--dim);font-size:15px}
+#big{font-size:clamp(44px,13vw,84px);font-weight:650;line-height:1.1;font-variant-numeric:tabular-nums}
+label.field{display:block;margin-top:10px}label.check{display:flex;gap:8px;align-items:center;margin-top:10px;min-height:44px}
+label.check input{width:22px;min-height:22px;height:22px}
+#msg{min-height:1.4em;margin:12px 0 0}#msg.bad{color:var(--bad)}
+.rec{border-top:1px solid var(--line);padding:12px 0}.rec b{font-size:20px;font-variant-numeric:tabular-nums}
+.rec .row{margin-top:8px}.rec img{height:64px;border-radius:6px;display:block}
+.del{color:var(--bad)}summary{font-weight:600;min-height:32px;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<div class="row top"><h1>RangeFinder</h1>
+<div class="row"><select id="unit" aria-label="Units"><option value="m">metres</option><option value="ft">feet</option><option value="in">inches</option></select>
+<button id="connect" class="main">Connect</button></div></div>
+<p id="msg" role="status">Not connected.</p>
+
+<section>
+<div class="row top"><div id="big">--</div><button id="measure" class="main" hidden>Measure</button></div>
+<label class="field">Label for the next measurement<input id="label" placeholder="e.g. Kitchen, north wall"></label>
+<label class="check"><input type="checkbox" id="gps"> Save GPS location</label>
+<p id="gpsState" class="dim"></p>
+<div class="row"><input id="manual" inputmode="decimal" placeholder="Type a distance" aria-label="Type a distance"><button id="add">Add by hand</button></div>
+</section>
+
+<section>
+<details id="setup"><summary>Teach the app your device</summary>
+<p id="ruleState" class="dim"></p>
+<p>Not needed for the Stabila LD 250 BT. For other devices: connect, take one measurement, then type exactly what the device shows. Repeat with a clearly different distance.</p>
+<div class="row"><input id="shown" inputmode="decimal" placeholder="Distance on device" aria-label="Distance on device"><button id="match">Match</button><button id="forget">Start over</button></div>
+</details>
+</section>
+
+<section>
+<div class="row top"><h2>Measurements (<span id="count">0</span>)</h2>
+<div class="row"><button id="csv">Export CSV</button><button id="photos">Export photos</button><button id="clear" class="del">Clear all</button></div></div>
+<div id="list"></div>
+</section>
+
+<section>
+<details><summary>Device report</summary>
+<label class="field">Extra service UUIDs to look for<input id="extra" autocapitalize="off" autocorrect="off" placeholder="Paste from a Bluetooth scanner app"></label>
+<p class="dim">Reconnect after changing this.</p>
+<textarea id="log" readonly aria-label="Device report"></textarea>
+<button id="copy">Copy report</button>
+</details>
+</section>
+<input id="camera" type="file" accept="image/*" hidden>
+</main>
+<script src="decode.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
