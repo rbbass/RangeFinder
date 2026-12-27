@@ -6,7 +6,7 @@ Safari has no Web Bluetooth, so open the page in [Bluefy](https://apps.apple.com
 
 ## Use
 
-Close the Stabila app, turn on Bluetooth on the laser, and tap **Connect**. Press the laser's button and each measurement is saved. **Measure** asks the laser to take a reading; this has not been confirmed on an LD 250 BT.
+Close the Stabila app, turn on Bluetooth on the laser, and tap **Connect**. Press the laser's button and each measurement is saved. **Measure** triggers the laser from the app (confirmed on an LD 250 BT).
 
 ## Bluetooth format
 
@@ -16,7 +16,7 @@ A device report from an LD 250 BT shows it uses the Leica DISTO service, `3ab101
 | --- | --- |
 | `3ab10101-...` | Distance in metres, little-endian 32-bit float (indicate) |
 | `3ab10102-...` | Sent after each distance, `00 00` in every sample; probably the display unit |
-| `3ab10109-...` | Commands (write without response); `g` measures on DISTO devices |
+| `3ab10109-...` | Commands (write without response); `g` takes a measurement |
 
 ## Other devices
 
