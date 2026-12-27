@@ -20,6 +20,7 @@ let unit = pref.get("unit", "m"), rule = pref.get("rule", null);
 let records = [], device = null, packets = [], samples = [], fix = null, watch = null, photoFor = null;
 let last = { key: "", at: 0 };
 let builtIn = false, command = null, readings = 0, faults = 0;
+let stateChar = null, stateSeen = null, stateRead = null;
 const logLines = [];
 
 function say(text, bad) { $("msg").textContent = text; $("msg").className = bad ? "bad" : ""; }
@@ -141,6 +142,7 @@ function onPacket(rawUuid, value) {
   const uuid = D.uuid(rawUuid);
   const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice();
   const hex = D.toHex(bytes), key = uuid + hex, now = Date.now();
+  if (uuid === D.DISTO_STATE) stateSeen = hex;
   const repeat = key === last.key && now - last.at < 300;
   last = { key, at: now };
   const metres = D.measure(uuid, bytes, builtIn ? null : rule);
@@ -154,7 +156,23 @@ function onPacket(rawUuid, value) {
   else if (!rule && !builtIn) say("Data received. Type what the device shows, then tap Match.");
 }
 // One shared function, so reconnecting never registers a second listener.
-const onValue = (ev) => onPacket(ev.target.uuid, ev.target.value);
+const onValue = (ev) => {
+  // readValue() also fires this event; checkState handles the value it reads itself.
+  if (stateRead && D.uuid(ev.target.uuid) === D.DISTO_STATE) return;
+  onPacket(ev.target.uuid, ev.target.value);
+};
+// The laser does not announce message codes, so also read its state channel regularly.
+async function checkState() {
+  const c = stateChar;
+  if (!c || stateRead || $("measure").disabled) return;
+  stateRead = c.readValue();
+  try {
+    const v = await stateRead, hex = D.toHex(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+    if (c === stateChar && hex !== stateSeen) { log("STATE changed when read"); onPacket(c.uuid, v); }
+  } catch (e) { if (c === stateChar) { stateChar = null; log("State check stopped: " + e.message); } }
+  finally { stateRead = null; }
+}
+setInterval(checkState, 2000);
 async function findServices(server, wanted) {
   try { const all = await server.getPrimaryServices(); if (all.length) return all; }
   catch (e) { log("Listing services failed: " + e.message); }
@@ -168,6 +186,7 @@ async function measureNow() {
   $("measure").disabled = true;
   try {
     say("Measuring…");
+    if (stateRead) await stateRead.catch(() => {}); // one Bluetooth operation at a time
     if (command.writeValueWithoutResponse) await command.writeValueWithoutResponse(bytes);
     else await command.writeValue(bytes);
     log("SENT g");
@@ -193,7 +212,7 @@ async function connect() {
     if (device !== chosen) {
       device = chosen;
       chosen.addEventListener("gattserverdisconnected", () => {
-        command = null; $("measure").hidden = true;
+        command = null; stateChar = null; $("measure").hidden = true;
         $("connect").textContent = "Connect"; log("Disconnected"); say("Disconnected. Tap Connect to reconnect.", true);
       });
     }
@@ -201,7 +220,8 @@ async function connect() {
     log("Device: " + (device.name || "unnamed"));
     const server = await device.gatt.connect();
     let listening = 0;
-    builtIn = false; command = null;
+    builtIn = false; command = null; stateChar = null; stateSeen = null;
+    let state = null;
     for (const s of await findServices(server, wanted)) {
       log("Service " + s.uuid);
       let chars = [];
@@ -214,6 +234,7 @@ async function connect() {
         // Skip the serial number (2a25): this report is meant to be shared.
         if (p.read && id !== short("2a25")) {
           try { const v = await c.readValue(); const b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+            if (id === D.DISTO_STATE) { state = c; stateSeen = D.toHex(b); }
             log(`    value [${D.toHex(b)}] "${String.fromCharCode(...b).replace(/[^ -~]/g, ".")}"`); }
           catch (e) { log("    read failed: " + e.message); }
         }
@@ -229,6 +250,7 @@ async function connect() {
     }
     if (!device.gatt.connected) throw new Error("the device disconnected during setup");
     $("connect").textContent = "Disconnect";
+    if (builtIn && state) { stateChar = state; log("Checking the state channel every 2 seconds"); }
     $("measure").hidden = !(builtIn && command);
     $("setup").open = listening > 0 && !builtIn && !rule;
     ruleState();

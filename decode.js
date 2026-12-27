@@ -155,6 +155,6 @@
     return [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   }
 
-  const api = { uuid, MESSAGES, messageCode, UNITS, MIN_M, MAX_M, plausible, toHex, fromHex, decode, learn, measure, format, parse, csv, DISTO_DISTANCE };
+  const api = { uuid, MESSAGES, messageCode, DISTO_STATE, UNITS, MIN_M, MAX_M, plausible, toHex, fromHex, decode, learn, measure, format, parse, csv, DISTO_DISTANCE };
   if (typeof module !== "undefined") module.exports = api; else root.Decode = api;
 })(this);
