@@ -84,6 +84,31 @@
     return null;
   }
 
+  // Metres stay decimal; feet and inches are shown to the nearest 1/16 inch.
+  function format(metres, unit) {
+    if (unit === "m") return metres.toFixed(3) + " m";
+    const total = Math.round((metres / UNITS.in) * 16);
+    const feet = unit === "ft" ? Math.floor(total / 192) : 0;
+    const rest = total - feet * 192, whole = Math.floor(rest / 16);
+    let top = rest % 16, bottom = 16;
+    while (top && top % 2 === 0) { top /= 2; bottom /= 2; }
+    const inches = !top ? `${whole}` : whole ? `${whole} ${top}/${bottom}` : `${top}/${bottom}`;
+    return (feet ? `${feet}' ` : "") + inches + '"';
+  }
+
+  // Accepts a plain number in the chosen unit, or for feet and inches: 11' 7 9/16", 7 9/16"
+  function parse(text, unit) {
+    const s = text.trim().replace(/[\u2018\u2019\u2032]/g, "'").replace(/[\u201c\u201d\u2033]|''/g, '"');
+    if (/^\d*[.,]?\d+$/.test(s)) return parseFloat(s.replace(",", ".")) * UNITS[unit];
+    if (unit === "m") return NaN;
+    const p = s.match(/^(?:(\d+(?:\.\d+)?)\s*(?:'|ft))?\s*(?:(\d+(?:\.\d+)?)(?![\d.]*\/))?\s*(?:(\d+)\/(\d+))?\s*("|in)?$/i);
+    if (!p || (!p[1] && !p[2] && !p[3]) || (p[5] && !p[2] && !p[3])) return NaN;
+    // In feet, a fraction with no mark could mean feet or inches, so refuse to guess.
+    if (unit === "ft" && !p[1] && !p[5]) return NaN;
+    if (p[3] && !(Number(p[4]) > 0)) return NaN;
+    return Number(p[1] || 0) * UNITS.ft + (Number(p[2] || 0) + (p[3] ? p[3] / p[4] : 0)) * UNITS.in;
+  }
+
   function csv(records) {
     const cell = (v) => {
       const s = v === null || v === undefined ? "" : String(v);
@@ -99,6 +124,6 @@
     return [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   }
 
-  const api = { uuid, UNITS, MIN_M, MAX_M, plausible, toHex, fromHex, decode, learn, measure, csv, DISTO_DISTANCE };
+  const api = { uuid, UNITS, MIN_M, MAX_M, plausible, toHex, fromHex, decode, learn, measure, format, parse, csv, DISTO_DISTANCE };
   if (typeof module !== "undefined") module.exports = api; else root.Decode = api;
 })(this);

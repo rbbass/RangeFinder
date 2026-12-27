@@ -28,8 +28,15 @@ function log(text) {
   if (logLines.length > 1000) logLines.shift();
   $("log").value = logLines.join("\n");
 }
-const show = (m) => (m / D.UNITS[unit]).toFixed(unit === "in" ? 2 : 3) + " " + unit;
-const parse = (s) => (/^\s*\d*[.,]?\d+\s*$/.test(s) ? parseFloat(s.replace(",", ".")) * D.UNITS[unit] : NaN);
+const show = (m) => D.format(m, unit);
+const EXAMPLE = { m: "3.532", ft: "11' 7 1/16\"", in: "139 1/16" };
+function unitHints() {
+  for (const id of ["manual", "shown"]) {
+    $(id).inputMode = unit === "m" ? "decimal" : "text"; // the number pad has no / or '
+    $(id).placeholder = "e.g. " + EXAMPLE[unit];
+  }
+}
+const parse = (s) => D.parse(s, unit);
 
 // ---- storage
 const dbReady = new Promise((ok, no) => {
@@ -224,7 +231,7 @@ function ruleState() {
 }
 $("match").onclick = () => {
   const metres = parse($("shown").value);
-  if (!D.plausible(metres)) { say("Type the distance as a plain number in " + unit + ".", true); return; }
+  if (!D.plausible(metres)) { say("Type the distance like this: " + EXAMPLE[unit], true); return; }
   if (!packets.length) { say("No data has arrived since the last match. Take a measurement first.", true); return; }
   if (samples.some((s) => Math.abs(s.metres - metres) < 0.05)) { say("That is too close to an earlier reading. Measure a different distance.", true); return; }
   const sample = { metres, tolerance: unit === "m" ? 0.0011 : 0.0016, packets };
@@ -269,11 +276,12 @@ $("copy").onclick = async () => {
 // ---- start
 $("add").onclick = () => {
   const m = parse($("manual").value);
-  if (!D.plausible(m)) { say("Type a distance as a plain number in " + unit + ".", true); return; }
+  if (!D.plausible(m)) { say("Type a distance like this: " + EXAMPLE[unit], true); return; }
   $("manual").value = ""; addRecord(m, "manual");
 };
 $("unit").value = unit;
-$("unit").onchange = () => { unit = $("unit").value; pref.set("unit", unit); if (records.length) $("big").textContent = show(records[0].metres); render(); };
+unitHints();
+$("unit").onchange = () => { unit = $("unit").value; pref.set("unit", unit); unitHints(); if (records.length) $("big").textContent = show(records[0].metres); render(); };
 $("extra").value = pref.get("extra", "");
 $("extra").onchange = () => pref.set("extra", $("extra").value);
 ruleState();
