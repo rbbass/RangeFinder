@@ -31,3 +31,7 @@ Measurements stay in the browser on the device; nothing is uploaded. Clearing Bl
 ## Tests
 
 `node --test test/*.test.js`
+
+## Native test app
+
+`RangeFinderTest.swiftpm` is a small iPad app that checks whether the laser and Apple's RoomPlan room scanning both work from Swift Playground. Open the folder in Swift Playground on a LiDAR iPad and tap Run. It is a feasibility test, separate from the web app.
