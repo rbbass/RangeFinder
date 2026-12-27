@@ -1,8 +1,13 @@
-// Turns raw Bluetooth packets into metres. Stabila's format is not published, so
-// decoders are learned: the user types what the device displays and we keep every
+// Turns raw Bluetooth packets into metres. The Stabila LD 250 BT uses the Leica DISTO
+// service, which is built in. For any other device a decoder is learned: the user types what the device displays and we keep every
 // interpretation of the packet that agrees, across at least two different readings.
 (function (root) {
   const DISTO_DISTANCE = "3ab10101-f831-4395-b29d-570977d5bf94";
+  // Bluefy reports UUIDs in capitals and shortens standard ones ("180F").
+  const uuid = (u) => {
+    u = String(u).toLowerCase();
+    return /^[0-9a-f]{4}$/.test(u) ? `0000${u}-0000-1000-8000-00805f9b34fb` : u;
+  };
   const UNITS = { m: 1, ft: 0.3048, in: 0.0254 };
   const MIN_M = 0.01, MAX_M = 200;
   const plausible = (v) => Number.isFinite(v) && v >= MIN_M && v <= MAX_M;
@@ -70,9 +75,9 @@
     return rules ? [...rules.values()] : [];
   }
 
-  function measure(uuid, bytes, rule) {
-    if (rule) return rule.uuid === uuid ? decode(rule, bytes) : null;
-    if (uuid === DISTO_DISTANCE && bytes.length >= 4) {
+  function measure(id, bytes, rule) {
+    if (rule) return uuid(rule.uuid) === uuid(id) ? decode(rule, bytes) : null;
+    if (uuid(id) === DISTO_DISTANCE && bytes.length >= 4) {
       const v = view(bytes).getFloat32(0, true);
       return plausible(v) ? v : null;
     }
@@ -94,6 +99,6 @@
     return [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   }
 
-  const api = { UNITS, MIN_M, MAX_M, plausible, toHex, fromHex, decode, learn, measure, csv, DISTO_DISTANCE };
+  const api = { uuid, UNITS, MIN_M, MAX_M, plausible, toHex, fromHex, decode, learn, measure, csv, DISTO_DISTANCE };
   if (typeof module !== "undefined") module.exports = api; else root.Decode = api;
 })(this);

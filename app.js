@@ -3,9 +3,10 @@ const $ = (id) => document.getElementById(id);
 const D = window.Decode;
 
 // Web Bluetooth only reveals services named in advance, so list the likely ones.
-const short = (h) => `0000${h}-0000-1000-8000-00805f9b34fb`;
+const short = D.uuid;
+const DISTO_COMMAND = "3ab10109-f831-4395-b29d-570977d5bf94";
 const SERVICES = [
-  "3ab10100-f831-4395-b29d-570977d5bf94", // Leica DISTO
+  "3ab10100-f831-4395-b29d-570977d5bf94", // Leica DISTO, also used by the Stabila LD 250 BT
   "6e400001-b5a3-f393-e0a9-e50e24dcca9e", // Nordic UART
   "49535343-fe7d-4ae5-8fa9-9fafd205e455", // Microchip/ISSC UART
   ...["ffe0", "fff0", "ffb0", "ff00", "fee0", "fee7", "180a", "180f"].map(short),
@@ -18,6 +19,7 @@ const pref = {
 let unit = pref.get("unit", "m"), rule = pref.get("rule", null);
 let records = [], device = null, packets = [], samples = [], fix = null, watch = null, photoFor = null;
 let last = { key: "", at: 0 };
+let builtIn = false, command = null, readings = 0;
 const logLines = [];
 
 function say(text, bad) { $("msg").textContent = text; $("msg").className = bad ? "bad" : ""; }
@@ -116,18 +118,19 @@ $("gps").onchange = () => {
 };
 
 // ---- Bluetooth
-function onPacket(uuid, value) {
+function onPacket(rawUuid, value) {
+  const uuid = D.uuid(rawUuid);
   const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice();
   const hex = D.toHex(bytes), key = uuid + hex, now = Date.now();
   const repeat = key === last.key && now - last.at < 300;
   last = { key, at: now };
-  const metres = D.measure(uuid, bytes, rule);
+  const metres = D.measure(uuid, bytes, builtIn ? null : rule);
   log(`DATA ${uuid} [${hex}]` + (metres === null ? "" : ` = ${metres.toFixed(4)} m`) + (repeat ? " (repeat)" : ""));
   if (repeat) return;
   packets.push({ uuid, bytes });
   if (packets.length > 50) packets.shift();
-  if (metres !== null) addRecord(metres, "bluetooth", hex);
-  else if (!rule) say("Data received. Type what the device shows, then tap Match.");
+  if (metres !== null) { readings++; addRecord(metres, "bluetooth", hex); }
+  else if (!rule && !builtIn) say("Data received. Type what the device shows, then tap Match.");
 }
 // One shared function, so reconnecting never registers a second listener.
 const onValue = (ev) => onPacket(ev.target.uuid, ev.target.value);
@@ -138,6 +141,20 @@ async function findServices(server, wanted) {
   for (const u of wanted) { if (!server.connected) break; try { out.push(await server.getPrimaryService(u)); } catch { /* not on this device */ } }
   return out;
 }
+async function measureNow() {
+  const before = readings, bytes = new TextEncoder().encode("g"); // DISTO "measure distance"
+  $("measure").disabled = true;
+  try {
+    say("Measuring…");
+    if (command.writeValueWithoutResponse) await command.writeValueWithoutResponse(bytes);
+    else await command.writeValue(bytes);
+    log("SENT g");
+    for (let i = 0; i < 60 && readings === before && command; i++) await new Promise((r) => setTimeout(r, 100));
+    if (readings === before && command) say("No reading came back. Try again, or use the button on the laser.", true);
+  } catch (e) { log("Measure failed: " + e.message); say("Could not trigger the laser: " + e.message, true); }
+  finally { $("measure").disabled = false; }
+}
+$("measure").onclick = measureNow;
 async function connect() {
   if (device && device.gatt.connected) { device.gatt.disconnect(); return; }
   if (!navigator.bluetooth) { say("This browser has no Web Bluetooth. Open this page in the Bluefy app.", true); return; }
@@ -151,6 +168,7 @@ async function connect() {
     if (device !== chosen) {
       device = chosen;
       chosen.addEventListener("gattserverdisconnected", () => {
+        command = null; $("measure").hidden = true;
         $("connect").textContent = "Connect"; log("Disconnected"); say("Disconnected. Tap Connect to reconnect.", true);
       });
     }
@@ -158,15 +176,18 @@ async function connect() {
     log("Device: " + (device.name || "unnamed"));
     const server = await device.gatt.connect();
     let listening = 0;
+    builtIn = false; command = null;
     for (const s of await findServices(server, wanted)) {
       log("Service " + s.uuid);
       let chars = [];
       try { chars = await s.getCharacteristics(); } catch (e) { log("  characteristics failed: " + e.message); }
       for (const c of chars) {
         const p = c.properties, can = ["read", "write", "writeWithoutResponse", "notify", "indicate"].filter((k) => p[k]);
+        const id = D.uuid(c.uuid);
+        if (id === DISTO_COMMAND) command = c;
         log(`  ${c.uuid} (${can.join(", ")})`);
         // Skip the serial number (2a25): this report is meant to be shared.
-        if (p.read && c.uuid !== short("2a25")) {
+        if (p.read && id !== short("2a25")) {
           try { const v = await c.readValue(); const b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
             log(`    value [${D.toHex(b)}] "${String.fromCharCode(...b).replace(/[^ -~]/g, ".")}"`); }
           catch (e) { log("    read failed: " + e.message); }
@@ -175,13 +196,17 @@ async function connect() {
           try {
             c.addEventListener("characteristicvaluechanged", onValue);
             await c.startNotifications();
-            if (c.uuid !== short("2a19")) listening++;
+            if (id !== short("2a19")) listening++;
+            if (id === D.DISTO_DISTANCE) builtIn = true;
           } catch (e) { log("    listen failed: " + e.message); }
         }
       }
     }
     if (!device.gatt.connected) throw new Error("the device disconnected during setup");
     $("connect").textContent = "Disconnect";
+    $("measure").hidden = !(builtIn && command);
+    $("setup").open = listening > 0 && !builtIn && !rule;
+    ruleState();
     if (listening) say("Connected. Take a measurement.");
     else say("Connected, but no known data service was found. See the setup steps in the README, then use Device report.", true);
   } catch (e) {
@@ -194,7 +219,7 @@ $("connect").onclick = connect;
 
 // ---- learning the format
 function ruleState() {
-  $("ruleState").textContent = rule ? "Format learned. New measurements are saved automatically."
+  $("ruleState").textContent = builtIn ? "This device is recognised, so there is nothing to teach." : rule ? "Format learned. New measurements are saved automatically."
     : samples.length ? `${samples.length} reading matched. Now measure a clearly different distance.` : "Format not learned yet.";
 }
 $("match").onclick = () => {
@@ -251,7 +276,6 @@ $("unit").value = unit;
 $("unit").onchange = () => { unit = $("unit").value; pref.set("unit", unit); if (records.length) $("big").textContent = show(records[0].metres); render(); };
 $("extra").value = pref.get("extra", "");
 $("extra").onchange = () => pref.set("extra", $("extra").value);
-$("setup").open = !rule;
 ruleState();
 if (!navigator.bluetooth) say("This browser has no Web Bluetooth. Open this page in the Bluefy app.", true);
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

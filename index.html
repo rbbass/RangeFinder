@@ -35,7 +35,7 @@ label.check input{width:22px;min-height:22px;height:22px}
 <p id="msg" role="status">Not connected.</p>
 
 <section>
-<div id="big">--</div>
+<div class="row top"><div id="big">--</div><button id="measure" class="main" hidden>Measure</button></div>
 <label class="field">Label for the next measurement<input id="label" placeholder="e.g. Kitchen, north wall"></label>
 <label class="check"><input type="checkbox" id="gps"> Save GPS location</label>
 <p id="gpsState" class="dim"></p>
@@ -43,9 +43,9 @@ label.check input{width:22px;min-height:22px;height:22px}
 </section>
 
 <section>
-<details id="setup" open><summary>Teach the app your device</summary>
+<details id="setup"><summary>Teach the app your device</summary>
 <p id="ruleState" class="dim"></p>
-<p>Connect, take one measurement, then type exactly what the device shows. Repeat with a clearly different distance.</p>
+<p>Not needed for the Stabila LD 250 BT. For other devices: connect, take one measurement, then type exactly what the device shows. Repeat with a clearly different distance.</p>
 <div class="row"><input id="shown" inputmode="decimal" placeholder="Distance on device" aria-label="Distance on device"><button id="match">Match</button><button id="forget">Start over</button></div>
 </details>
 </section>

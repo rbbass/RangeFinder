@@ -18,3 +18,10 @@ test("csv quotes labels", () => {
   const out = D.csv([{ id: 1, time: 0, label: 'a "b", c', metres: 1, gps: null, photo: null, source: "manual", raw: "" }]);
   assert.match(out, /1,1970-01-01T00:00:00.000Z,"a ""b"", c",1.0000,3.2808,,,,,manual,/);
 });
+test("decodes packets reported by a real LD 250 BT, with Bluefy's capitalised UUIDs", () => {
+  const id = "3AB10101-F831-4395-B29D-570977D5BF94";
+  for (const [hex, m] of [["cc 5d cb 3e", 0.3972], ["a8 c6 04 41", 8.2985], ["25 75 1e 40", 2.4759]])
+    assert.equal(D.measure(id, D.fromHex(hex), null).toFixed(4), m.toFixed(4));
+  assert.equal(D.measure("3AB10102-F831-4395-B29D-570977D5BF94", D.fromHex("00 00"), null), null);
+  assert.equal(D.uuid("2A25"), "00002a25-0000-1000-8000-00805f9b34fb");
+});
