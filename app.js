@@ -77,6 +77,13 @@ async function remove(r) {
   try { await store("readwrite", (s) => s.delete(r.id)); records = records.filter((x) => x !== r); render(); }
   catch (e) { say("Could not delete: " + e.message, true); }
 }
+$("clear").onclick = async () => {
+  const n = records.length;
+  if (!n) { say("Nothing to clear."); return; }
+  if (!confirm(`Delete all ${n} measurement${n === 1 ? "" : "s"} and their photos? This cannot be undone.`)) return;
+  try { await store("readwrite", (s) => s.clear()); records = []; $("big").textContent = "--"; render(); say("All measurements cleared."); }
+  catch (e) { say("Could not clear: " + e.message, true); }
+};
 
 // ---- photos
 $("camera").onchange = async () => {
