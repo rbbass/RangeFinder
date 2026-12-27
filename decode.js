@@ -8,6 +8,20 @@
     u = String(u).toLowerCase();
     return /^[0-9a-f]{4}$/.test(u) ? `0000${u}-0000-1000-8000-00805f9b34fb` : u;
   };
+  const DISTO_STATE = "3ab1010a-f831-4395-b29d-570977d5bf94";
+  // Message codes from the Stabila LD 250 BT manual: [cause, correction]
+  const MESSAGES = {
+    204: ["Calculation error", "Perform measurement again."],
+    240: ["Data transfer error", "Repeat procedure."],
+    252: ["Temperature too high", "Let device cool down."],
+    253: ["Temperature too low", "Warm device up."],
+    254: ["Battery voltage too low for measurements", "Change batteries."],
+    255: ["Received signal too weak, measuring time too long", "Change target surface (e.g. white paper)."],
+    256: ["Received signal too high", "Change target surface (e.g. white paper)."],
+    257: ["Too much background light", "Shadow target area."],
+    258: ["Measurement outside of measuring range", "Correct range."],
+    260: ["Laser beam interrupted", "Repeat measurement."],
+  };
   const UNITS = { m: 1, ft: 0.3048, in: 0.0254 };
   const MIN_M = 0.01, MAX_M = 200;
   const plausible = (v) => Number.isFinite(v) && v >= MIN_M && v <= MAX_M;
@@ -84,6 +98,23 @@
     return null;
   }
 
+  // How the laser sends message codes is undocumented, so accept a known code as text
+  // ("E255"), a whole-packet integer or a float. No code is a possible distance (50 m range).
+  function messageCode(id, bytes) {
+    id = uuid(id);
+    if (id !== DISTO_STATE && id !== DISTO_DISTANCE) return null;
+    const d = view(bytes), found = [];
+    if (id === DISTO_STATE) {
+      const text = String.fromCharCode(...bytes).match(/^\D{0,2}(\d{3})\D*$/);
+      if (text) found.push(Number(text[1]));
+      if (bytes.length === 2) found.push(d.getUint16(0, true), d.getUint16(0, false));
+      if (bytes.length === 4) found.push(d.getUint32(0, true), d.getUint32(0, false));
+    }
+    if (bytes.length === 4) found.push(d.getFloat32(0, true));
+    const code = found.find((n) => Object.hasOwn(MESSAGES, n));
+    return code === undefined ? null : code;
+  }
+
   // Metres stay decimal; feet and inches are shown to the nearest 1/16 inch.
   function format(metres, unit) {
     if (unit === "m") return metres.toFixed(3) + " m";
@@ -124,6 +155,6 @@
     return [head, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
   }
 
-  const api = { uuid, UNITS, MIN_M, MAX_M, plausible, toHex, fromHex, decode, learn, measure, format, parse, csv, DISTO_DISTANCE };
+  const api = { uuid, MESSAGES, messageCode, UNITS, MIN_M, MAX_M, plausible, toHex, fromHex, decode, learn, measure, format, parse, csv, DISTO_DISTANCE };
   if (typeof module !== "undefined") module.exports = api; else root.Decode = api;
 })(this);

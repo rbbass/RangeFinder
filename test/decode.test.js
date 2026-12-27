@@ -49,3 +49,18 @@ test("parses typed distances", () => {
   for (const [s, u] of [["7 9/16", "ft"], ["11 7 9/16", "ft"], ["1/0", "in"], ["", "ft"], ['"', "in"], ["7 1/2", "m"], ["abc", "in"]])
     assert.ok(Number.isNaN(D.parse(s, u)), s + u);
 });
+
+test("recognises message codes in each likely format", () => {
+  const state = "3AB1010A-F831-4395-B29D-570977D5BF94", dist = "3AB10101-F831-4395-B29D-570977D5BF94";
+  for (const code of Object.keys(D.MESSAGES).map(Number)) {
+    const le = new Uint8Array(4); new DataView(le.buffer).setUint32(0, code, true);
+    for (const b of [text("E" + code), text(code + "\0"), le, le.slice().reverse(), f32(code)])
+      assert.equal(D.messageCode(state, b), code);
+    assert.equal(D.messageCode(dist, f32(code)), code);
+    assert.equal(D.measure(dist, f32(code), null), null);
+  }
+  assert.equal(Object.keys(D.MESSAGES).length, 10);
+  for (const hex of ["00 00 00 00", "01 00 00 00", "45 31 32 33"]) assert.equal(D.messageCode(state, D.fromHex(hex)), null);
+  for (const hex of ["cc 5d cb 3e", "a8 c6 04 41"]) assert.equal(D.messageCode(dist, D.fromHex(hex)), null);
+  assert.equal(D.messageCode("3AB10102-F831-4395-B29D-570977D5BF94", D.fromHex("ff 00")), null);
+});

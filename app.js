@@ -19,7 +19,7 @@ const pref = {
 let unit = pref.get("unit", "m"), rule = pref.get("rule", null);
 let records = [], device = null, packets = [], samples = [], fix = null, watch = null, photoFor = null;
 let last = { key: "", at: 0 };
-let builtIn = false, command = null, readings = 0;
+let builtIn = false, command = null, readings = 0, faults = 0;
 const logLines = [];
 
 function say(text, bad) { $("msg").textContent = text; $("msg").className = bad ? "bad" : ""; }
@@ -125,6 +125,18 @@ $("gps").onchange = () => {
 };
 
 // ---- Bluetooth
+function showMessage(code) {
+  const [cause, fix] = D.MESSAGES[code];
+  $("alertTitle").textContent = "Laser message " + code;
+  $("alertCause").textContent = cause;
+  $("alertFix").textContent = fix;
+  $("alert").hidden = false;
+  say("No measurement was saved.", true);
+}
+$("alertClose").onclick = () => { $("alert").hidden = true; };
+$("codeRows").append(...Object.entries(D.MESSAGES).map(([code, [cause, fix]]) =>
+  el("tr", {}, ...[code, cause, fix].map((t) => el("td", { textContent: t })))));
+
 function onPacket(rawUuid, value) {
   const uuid = D.uuid(rawUuid);
   const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice();
@@ -132,11 +144,13 @@ function onPacket(rawUuid, value) {
   const repeat = key === last.key && now - last.at < 300;
   last = { key, at: now };
   const metres = D.measure(uuid, bytes, builtIn ? null : rule);
-  log(`DATA ${uuid} [${hex}]` + (metres === null ? "" : ` = ${metres.toFixed(4)} m`) + (repeat ? " (repeat)" : ""));
+  const code = builtIn && metres === null ? D.messageCode(uuid, bytes) : null;
+  log(`DATA ${uuid} [${hex}]` + (code === null ? "" : ` = message ${code}`) + (metres === null ? "" : ` = ${metres.toFixed(4)} m`) + (repeat ? " (repeat)" : ""));
   if (repeat) return;
+  if (code !== null) { faults++; showMessage(code); return; }
   packets.push({ uuid, bytes });
   if (packets.length > 50) packets.shift();
-  if (metres !== null) { readings++; addRecord(metres, "bluetooth", hex); }
+  if (metres !== null) { readings++; $("alert").hidden = true; addRecord(metres, "bluetooth", hex); }
   else if (!rule && !builtIn) say("Data received. Type what the device shows, then tap Match.");
 }
 // One shared function, so reconnecting never registers a second listener.
@@ -149,15 +163,19 @@ async function findServices(server, wanted) {
   return out;
 }
 async function measureNow() {
-  const before = readings, bytes = new TextEncoder().encode("g"); // DISTO "measure distance"
+  const before = readings + faults, waiting = () => readings + faults === before && command;
+  const bytes = new TextEncoder().encode("g"); // DISTO "measure distance"
   $("measure").disabled = true;
   try {
     say("Measuring…");
     if (command.writeValueWithoutResponse) await command.writeValueWithoutResponse(bytes);
     else await command.writeValue(bytes);
     log("SENT g");
-    for (let i = 0; i < 60 && readings === before && command; i++) await new Promise((r) => setTimeout(r, 100));
-    if (readings === before && command) say("No reading came back. Try again, or use the button on the laser.", true);
+    for (let i = 0; i < 60 && waiting(); i++) await new Promise((r) => setTimeout(r, 100));
+    if (waiting()) {
+      $("codes").open = true;
+      say("No reading came back. If the laser shows a number, find it under Laser message codes. Otherwise try again.", true);
+    }
   } catch (e) { log("Measure failed: " + e.message); say("Could not trigger the laser: " + e.message, true); }
   finally { $("measure").disabled = false; }
 }

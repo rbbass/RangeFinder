@@ -24,6 +24,8 @@ label.check input{width:22px;min-height:22px;height:22px}
 #msg{min-height:1.4em;margin:12px 0 0}#msg.bad{color:var(--bad)}
 .rec{border-top:1px solid var(--line);padding:12px 0}.rec b{font-size:20px;font-variant-numeric:tabular-nums}
 .rec .row{margin-top:8px}.rec img{height:64px;border-radius:6px;display:block}
+#alert{border:2px solid var(--bad)}#alertTitle{color:var(--bad)}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:8px 8px 8px 0;border-top:1px solid var(--line)}
 .del{color:var(--bad)}summary{font-weight:600;min-height:32px;cursor:pointer}
 </style>
 </head>
@@ -33,6 +35,13 @@ label.check input{width:22px;min-height:22px;height:22px}
 <div class="row"><select id="unit" aria-label="Units"><option value="m">metres</option><option value="ft">feet</option><option value="in">inches</option></select>
 <button id="connect" class="main">Connect</button></div></div>
 <p id="msg" role="status">Not connected.</p>
+<section id="alert" role="alert" hidden>
+<h2 id="alertTitle"></h2>
+<p id="alertCause"></p>
+<p><b>What to do:</b> <span id="alertFix"></span></p>
+<p class="dim">If the laser still shows InFo, press its Clear button.</p>
+<button id="alertClose">Dismiss</button>
+</section>
 
 <section>
 <div class="row top"><div id="big">--</div><button id="measure" class="main" hidden>Measure</button></div>
@@ -54,6 +63,13 @@ label.check input{width:22px;min-height:22px;height:22px}
 <div class="row top"><h2>Measurements (<span id="count">0</span>)</h2>
 <div class="row"><button id="csv">Export CSV</button><button id="photos">Export photos</button><button id="clear" class="del">Clear all</button></div></div>
 <div id="list"></div>
+</section>
+
+<section>
+<details id="codes"><summary>Laser message codes</summary>
+<p>If the laser shows <b>InFo</b> with a number, press its Clear button and follow the correction below. If <b>Error</b> keeps appearing after you switch the laser on repeatedly, contact the dealer.</p>
+<table><thead><tr><th>No.</th><th>Cause</th><th>Correction</th></tr></thead><tbody id="codeRows"></tbody></table>
+</details>
 </section>
 
 <section>
