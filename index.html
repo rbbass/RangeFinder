@@ -24,7 +24,7 @@ label.check input{width:22px;min-height:22px;height:22px}
 #msg{min-height:1.4em;margin:12px 0 0}#msg.bad{color:var(--bad)}
 .rec{border-top:1px solid var(--line);padding:12px 0}.rec b{font-size:20px;font-variant-numeric:tabular-nums}
 .rec .row{margin-top:8px}.rec img{height:64px;border-radius:6px;display:block}
-#alert{border:2px solid var(--bad)}#alertTitle{color:var(--bad)}
+#alert{border:2px solid var(--bad)}#alertTitle{color:var(--bad)}#codeButtons{margin-bottom:12px}#codeButtons button[aria-pressed=true]{background:var(--bad);border-color:var(--bad);color:var(--card)}
 table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:8px 8px 8px 0;border-top:1px solid var(--line)}
 .del{color:var(--bad)}summary{font-weight:600;min-height:32px;cursor:pointer}
 </style>
@@ -37,14 +37,16 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:t
 <p id="msg" role="status">Not connected.</p>
 <section id="alert" role="alert" hidden>
 <h2 id="alertTitle"></h2>
-<p id="alertCause"></p>
+<div id="alertPick"><p>Tap the number on the laser's screen:</p><div id="codeButtons" class="row"></div></div>
+<div id="alertDetail"><p id="alertCause"></p>
 <p><b>What to do:</b> <span id="alertFix"></span></p>
-<p class="dim">If the laser still shows InFo, press its Clear button.</p>
+<p class="dim">If the laser still shows InFo, press its Clear button.</p></div>
 <button id="alertClose">Dismiss</button>
 </section>
 
 <section>
 <div class="row top"><div id="big">--</div><button id="measure" class="main" hidden>Measure</button></div>
+<button id="codeHelp">Laser shows a code?</button>
 <label class="field">Label for the next measurement<input id="label" placeholder="e.g. Kitchen, north wall"></label>
 <label class="check"><input type="checkbox" id="gps"> Save GPS location</label>
 <p id="gpsState" class="dim"></p>

@@ -20,7 +20,6 @@ let unit = pref.get("unit", "m"), rule = pref.get("rule", null);
 let records = [], device = null, packets = [], samples = [], fix = null, watch = null, photoFor = null;
 let last = { key: "", at: 0 };
 let builtIn = false, command = null, readings = 0, faults = 0;
-let stateChar = null, stateSeen = null, stateRead = null;
 const logLines = [];
 
 function say(text, bad) { $("msg").textContent = text; $("msg").className = bad ? "bad" : ""; }
@@ -131,9 +130,21 @@ function showMessage(code) {
   $("alertTitle").textContent = "Laser message " + code;
   $("alertCause").textContent = cause;
   $("alertFix").textContent = fix;
+  for (const b of $("codeButtons").children) b.setAttribute("aria-pressed", b.textContent === String(code));
+  $("alertDetail").hidden = false;
   $("alert").hidden = false;
-  say("No measurement was saved.", true);
 }
+// The LD 250 BT only shows codes on its own screen, so let the user pick the number.
+function pickCode(title) {
+  $("alertTitle").textContent = title;
+  $("alertDetail").hidden = true;
+  $("alertPick").hidden = false;
+  for (const b of $("codeButtons").children) b.setAttribute("aria-pressed", "false");
+  $("alert").hidden = false;
+}
+$("codeHelp").onclick = () => { pickCode("Laser message codes"); $("alert").scrollIntoView({ block: "nearest" }); };
+$("codeButtons").append(...Object.keys(D.MESSAGES).map((code) =>
+  el("button", { textContent: code, onclick: () => showMessage(Number(code)) })));
 $("alertClose").onclick = () => { $("alert").hidden = true; };
 $("codeRows").append(...Object.entries(D.MESSAGES).map(([code, [cause, fix]]) =>
   el("tr", {}, ...[code, cause, fix].map((t) => el("td", { textContent: t })))));
@@ -142,37 +153,20 @@ function onPacket(rawUuid, value) {
   const uuid = D.uuid(rawUuid);
   const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice();
   const hex = D.toHex(bytes), key = uuid + hex, now = Date.now();
-  if (uuid === D.DISTO_STATE) stateSeen = hex;
   const repeat = key === last.key && now - last.at < 300;
   last = { key, at: now };
   const metres = D.measure(uuid, bytes, builtIn ? null : rule);
   const code = builtIn && metres === null ? D.messageCode(uuid, bytes) : null;
   log(`DATA ${uuid} [${hex}]` + (code === null ? "" : ` = message ${code}`) + (metres === null ? "" : ` = ${metres.toFixed(4)} m`) + (repeat ? " (repeat)" : ""));
   if (repeat) return;
-  if (code !== null) { faults++; showMessage(code); return; }
+  if (code !== null) { faults++; $("alertPick").hidden = true; showMessage(code); say("No measurement was saved.", true); return; }
   packets.push({ uuid, bytes });
   if (packets.length > 50) packets.shift();
   if (metres !== null) { readings++; $("alert").hidden = true; addRecord(metres, "bluetooth", hex); }
   else if (!rule && !builtIn) say("Data received. Type what the device shows, then tap Match.");
 }
 // One shared function, so reconnecting never registers a second listener.
-const onValue = (ev) => {
-  // readValue() also fires this event; checkState handles the value it reads itself.
-  if (stateRead && D.uuid(ev.target.uuid) === D.DISTO_STATE) return;
-  onPacket(ev.target.uuid, ev.target.value);
-};
-// The laser does not announce message codes, so also read its state channel regularly.
-async function checkState() {
-  const c = stateChar;
-  if (!c || stateRead || $("measure").disabled) return;
-  stateRead = c.readValue();
-  try {
-    const v = await stateRead, hex = D.toHex(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
-    if (c === stateChar && hex !== stateSeen) { log("STATE changed when read"); onPacket(c.uuid, v); }
-  } catch (e) { if (c === stateChar) { stateChar = null; log("State check stopped: " + e.message); } }
-  finally { stateRead = null; }
-}
-setInterval(checkState, 2000);
+const onValue = (ev) => onPacket(ev.target.uuid, ev.target.value);
 async function findServices(server, wanted) {
   try { const all = await server.getPrimaryServices(); if (all.length) return all; }
   catch (e) { log("Listing services failed: " + e.message); }
@@ -186,14 +180,13 @@ async function measureNow() {
   $("measure").disabled = true;
   try {
     say("Measuring…");
-    if (stateRead) await stateRead.catch(() => {}); // one Bluetooth operation at a time
     if (command.writeValueWithoutResponse) await command.writeValueWithoutResponse(bytes);
     else await command.writeValue(bytes);
     log("SENT g");
     for (let i = 0; i < 60 && waiting(); i++) await new Promise((r) => setTimeout(r, 100));
     if (waiting()) {
-      $("codes").open = true;
-      say("No reading came back. If the laser shows a number, find it under Laser message codes. Otherwise try again.", true);
+      pickCode("No reading came back");
+      say("No measurement was saved. If the laser shows no number, try again.", true);
     }
   } catch (e) { log("Measure failed: " + e.message); say("Could not trigger the laser: " + e.message, true); }
   finally { $("measure").disabled = false; }
@@ -212,7 +205,7 @@ async function connect() {
     if (device !== chosen) {
       device = chosen;
       chosen.addEventListener("gattserverdisconnected", () => {
-        command = null; stateChar = null; $("measure").hidden = true;
+        command = null; $("measure").hidden = true;
         $("connect").textContent = "Connect"; log("Disconnected"); say("Disconnected. Tap Connect to reconnect.", true);
       });
     }
@@ -220,8 +213,7 @@ async function connect() {
     log("Device: " + (device.name || "unnamed"));
     const server = await device.gatt.connect();
     let listening = 0;
-    builtIn = false; command = null; stateChar = null; stateSeen = null;
-    let state = null;
+    builtIn = false; command = null;
     for (const s of await findServices(server, wanted)) {
       log("Service " + s.uuid);
       let chars = [];
@@ -234,7 +226,6 @@ async function connect() {
         // Skip the serial number (2a25): this report is meant to be shared.
         if (p.read && id !== short("2a25")) {
           try { const v = await c.readValue(); const b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-            if (id === D.DISTO_STATE) { state = c; stateSeen = D.toHex(b); }
             log(`    value [${D.toHex(b)}] "${String.fromCharCode(...b).replace(/[^ -~]/g, ".")}"`); }
           catch (e) { log("    read failed: " + e.message); }
         }
@@ -250,7 +241,6 @@ async function connect() {
     }
     if (!device.gatt.connected) throw new Error("the device disconnected during setup");
     $("connect").textContent = "Disconnect";
-    if (builtIn && state) { stateChar = state; log("Checking the state channel every 2 seconds"); }
     $("measure").hidden = !(builtIn && command);
     $("setup").open = listening > 0 && !builtIn && !rule;
     ruleState();
